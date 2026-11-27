@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DFXAi Monitor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231c1e22'/%3E%3Cpath d='M9 7h8a9 9 0 0 1 0 18H9z' fill='none' stroke='%23c9a227' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1c1e22;--panel:#23262b;--line:#33373e;--text:#f5f3ee;--mute:#9a9a94;--gold:#c9a227;--up:#6fbf8b;--down:#e0716a}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.5 "IBM Plex Mono",ui-monospace,monospace;padding:20px;max-width:1100px;margin:0 auto}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--line)}
+header h1{font-size:16px;font-weight:600;letter-spacing:.02em}
+.sub{color:var(--mute);font-size:12px}
+.status{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mute)}
+.dot.on{background:var(--up)}.dot.off{background:var(--down)}
+.hero{display:grid;grid-template-columns:1.4fr 1fr;gap:28px;padding:28px 0;border-bottom:1px solid var(--line)}
+.big{font-size:44px;font-weight:600;line-height:1.1;letter-spacing:-.02em}
+.lbl{color:var(--mute);font-size:12px;margin-bottom:4px}
+.float{margin-top:8px;font-size:15px}
+.px{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-content:center}
+.px b{display:block;font-size:22px;font-weight:500}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0;border-bottom:1px solid var(--line)}
+.stat{padding:18px 16px 18px 0}
+.stat b{display:block;font-size:22px;font-weight:500}
+section{padding:24px 0;border-bottom:1px solid var(--line)}
+h2{font-size:13px;font-weight:600;color:var(--gold);margin-bottom:14px}
+#chart{width:100%;height:240px;display:block;cursor:crosshair}
+.tip{height:18px;font-size:12px;color:var(--mute);margin-top:6px}
+.wl{display:flex;height:6px;border-radius:3px;overflow:hidden;margin-top:10px;background:var(--line)}
+.wl i{display:block;height:100%}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:520px}
+th{color:var(--mute);font-weight:400;font-size:12px;text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line)}
+td{padding:8px 10px 8px 0;border-bottom:1px solid #2a2d33;white-space:nowrap}
+td.r,th.r{text-align:right;padding-right:0}
+.up{color:var(--up)}.down{color:var(--down)}.gold{color:var(--gold)}
+.empty{color:var(--mute);padding:10px 0}
+.err{background:#3a2423;border:1px solid var(--down);padding:10px 12px;margin:14px 0 0;font-size:12px;display:none}
+@media(max-width:720px){.hero{grid-template-columns:1fr}.big{font-size:34px}.status{margin-left:0;width:100%}}
+</style>
+</head>
+<body>
+<header>
+  <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="#23262b"/><path d="M9 7h8a9 9 0 0 1 0 18H9z" fill="none" stroke="#c9a227" stroke-width="3"/></svg>
+  <div><h1>DFXAi Monitor</h1><div class="sub" id="acct">Memuat akun…</div></div>
+  <div class="status"><span class="dot" id="dot"></span><span id="stat">Menghubungkan…</span></div>
+</header>
+<div class="err" id="err"></div>
+
+<div class="hero">
+  <div>
+    <div class="lbl">Equity</div>
+    <div class="big" id="equity">–</div>
+    <div class="float" id="float">–</div>
+  </div>
+  <div class="px">
+    <div><div class="lbl">Balance</div><b id="balance">–</b></div>
+    <div><div class="lbl" id="symlbl">Harga</div><b id="bid">–</b></div>
+    <div><div class="lbl">Posisi terbuka</div><b id="npos">–</b></div>
+    <div><div class="lbl">Ask</div><b id="ask">–</b></div>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="lbl">Net P/L</div><b id="net">–</b></div>
+  <div class="stat"><div class="lbl">Win rate</div><b id="wr">–</b></div>
+  <div class="stat"><div class="lbl">Profit factor</div><b id="pf">–</b></div>
+  <div class="stat"><div class="lbl">Total trade</div><b id="tot">–</b></div>
+  <div class="stat"><div class="lbl">Win</div><b class="up" id="w">–</b></div>
+  <div class="stat"><div class="lbl">Loss</div><b class="down" id="l">–</b></div>
+</div>
+
+<section>
+  <h2>Kurva equity</h2>
+  <svg id="chart" preserveAspectRatio="none"></svg>
+  <div class="tip" id="tip">Arahkan kursor ke grafik untuk lihat nilai</div>
+  <div class="wl" id="wl"></div>
+</section>
+
+<section>
+  <h2>Posisi terbuka</h2>
+  <div class="scroll"><table><thead><tr><th>Tiket</th><th>Tipe</th><th>Lot</th><th>Open</th><th>SL</th><th>TP</th><th>Waktu</th><th class="r">Profit</th></tr></thead><tbody id="pos"></tbody></table></div>
+</section>
+
+<section style="border-bottom:0">
+  <h2>Trade tertutup (50 terakhir)</h2>
+  <div class="scroll"><table><thead><tr><th>Tiket</th><th>Tipe</th><th>Waktu tutup</th><th class="r">P/L</th></tr></thead><tbody id="hist"></tbody></table></div>
+</section>
+
+<script>
+// ====== ISI DI SINI ======
+const SUPABASE_URL = "https://pnautachzlsdyguczhrd.supabase.co";
+const SUPABASE_KEY = "sb_publishable_TtVGZWW8_J6iplDnaMOtCA_ijHmHKlU"; // publishable/anon key saja
+const POLL_MS = 10000;
+const STALE_SEC = 120; // bot dianggap offline kalau data lebih tua dari ini
+// =========================
+
+const $ = id => document.getElementById(id);
+const fmt = (n, d = 2) => Number(n).toLocaleString("en-US", {minimumFractionDigits: d, maximumFractionDigits: d});
+const sgn = n => (n > 0 ? "+" : "") + fmt(n);
+const cls = n => n > 0 ? "up" : n < 0 ? "down" : "";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const MON = {Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11};
+
+// "27 Nov 2026 14:30:00 WIB" -> epoch ms
+function parseWIB(s) {
+  const m = /(\d+) (\w+) (\d+) (\d+):(\d+):(\d+)/.exec(s || "");
+  if (!m) return null;
+  return Date.UTC(+m[3], MON[m[2]], +m[1], +m[4] - 7, +m[5], +m[6]);
+}
+
+let curve = [];
+
+function drawChart() {
+  const svg = $("chart");
+  const W = svg.clientWidth || 800, H = 240, pad = 6;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  if (curve.length < 2) {
+    svg.innerHTML = `<text x="${W/2}" y="${H/2}" fill="#9a9a94" text-anchor="middle" font-size="12">Belum ada trade tertutup</text>`;
+    return;
+  }
+  const vs = curve.map(p => p.v), min = Math.min(0, ...vs), max = Math.max(0, ...vs);
+  const span = (max - min) || 1;
+  const x = i => pad + i * (W - 2 * pad) / (curve.length - 1);
+  const y = v => H - pad - (v - min) / span * (H - 2 * pad);
+  const pts = curve.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
+  const last = vs[vs.length - 1], col = last >= 0 ? "#6fbf8b" : "#e0716a";
+  svg.innerHTML =
+    `<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="#33373e" stroke-dasharray="4 4"/>` +
+    `<polygon points="${pad},${y(0)} ${pts} ${x(curve.length-1)},${y(0)}" fill="${col}" opacity=".12"/>` +
+    `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/>` +
+    `<circle id="hv" r="4" fill="#c9a227" cx="-10" cy="-10"/>`;
+  svg.onmousemove = svg.ontouchmove = e => {
+    const r = svg.getBoundingClientRect(), cx = (e.touches ? e.touches[0].clientX : e.clientX) - r.left;
+    const i = Math.max(0, Math.min(curve.length - 1, Math.round((cx / r.width) * (curve.length - 1))));
+    const h = $("hv"); h.setAttribute("cx", x(i)); h.setAttribute("cy", y(curve[i].v));
+    $("tip").textContent = `${curve[i].t}  ·  kumulatif ${sgn(curve[i].v)}`;
+  };
+}
+
+function render(d, ok) {
+  const a = d.account || {}, s = d.stats || {}, sym = d.symbol || {}, cur = a.currency || "";
+  $("acct").textContent = `${a.login || "-"} @ ${a.server || "-"}`;
+  $("equity").textContent = fmt(a.equity || 0) + " " + cur;
+  const fl = (a.equity || 0) - (a.balance || 0);
+  $("float").innerHTML = `Floating <span class="${cls(fl)}">${sgn(fl)} ${cur}</span>`;
+  $("balance").textContent = fmt(a.balance || 0);
+  $("bid").textContent = fmt(sym.bid || 0, 3);
+  $("ask").textContent = fmt(sym.ask || 0, 3);
+  $("symlbl").textContent = "Bid";
+  $("npos").textContent = (d.positions || []).length;
+
+  $("net").innerHTML = `<span class="${cls(s.net_pnl)}">${sgn(s.net_pnl || 0)}</span>`;
+  $("wr").textContent = fmt(s.win_rate || 0, 1) + "%";
+  $("pf").textContent = fmt(s.profit_factor || 0);
+  $("tot").textContent = s.total_trades || 0;
+  $("w").textContent = s.wins || 0;
+  $("l").textContent = s.losses || 0;
+  const t = (s.wins || 0) + (s.losses || 0);
+  $("wl").innerHTML = t ? `<i style="width:${s.wins / t * 100}%;background:#6fbf8b"></i><i style="width:${s.losses / t * 100}%;background:#e0716a"></i>` : "";
+
+  curve = d.equity_curve || [];
+  drawChart();
+
+  const pos = d.positions || [];
+  $("pos").innerHTML = pos.length ? pos.map(p => `<tr><td>${esc(p.ticket)}</td><td class="${p.type === "BUY" ? "up" : "down"}">${esc(p.type)}</td><td>${p.volume}</td><td>${p.open_price}</td><td>${p.sl}</td><td>${p.tp}</td><td>${esc(p.time)}</td><td class="r ${cls(p.profit)}">${sgn(p.profit)}</td></tr>`).join("")
+    : `<tr><td colspan="8" class="empty">Tidak ada posisi terbuka</td></tr>`;
+
+  const h = d.history || [];
+  $("hist").innerHTML = h.length ? h.map(x => `<tr><td>${esc(x.ticket)}</td><td class="${x.type === "BUY" ? "up" : "down"}">${esc(x.type)}</td><td>${esc(x.time)}</td><td class="r ${cls(x.pnl)}">${sgn(x.pnl)}</td></tr>`).join("")
+    : `<tr><td colspan="4" class="empty">Belum ada trade tertutup</td></tr>`;
+
+  const ts = parseWIB(d.updated);
+  const age = ts ? (Date.now() - ts) / 1000 : null;
+  const live = age !== null && age < STALE_SEC;
+  $("dot").className = "dot " + (live ? "on" : "off");
+  $("stat").textContent = age === null ? "Update terakhir: " + (d.updated || "-")
+    : live ? `Bot aktif · update ${Math.round(age)} dtk lalu`
+    : `Bot tidak mengirim data · terakhir ${d.updated}`;
+}
+
+async function load() {
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/bot_state?id=eq.1&select=data`, {
+      headers: {apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`}, cache: "no-store"
+    });
+    if (!r.ok) throw new Error(`Supabase ${r.status}: cek policy RLS (select) untuk tabel bot_state`);
+    const rows = await r.json();
+    if (!rows.length || !rows[0].data || !rows[0].data.account) throw new Error("Data belum ada. Jalankan cloud_sync.py dulu.");
+    $("err").style.display = "none";
+    render(rows[0].data);
+  } catch (e) {
+    $("err").textContent = e.message; $("err").style.display = "block";
+    $("dot").className = "dot off"; $("stat").textContent = "Gagal memuat";
+  }
+}
+window.addEventListener("resize", drawChart);
+load(); setInterval(load, POLL_MS);
+</script>
+</body>
+</html>
