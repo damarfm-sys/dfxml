@@ -58,6 +58,14 @@ h2::before{content:"";width:14px;height:2px;background:var(--gold);box-shadow:0 
 @keyframes dr{to{stroke-dashoffset:0}}
 .tt{position:absolute;top:6px;pointer-events:none;opacity:0;transition:opacity .15s;background:rgba(20,22,26,.92);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:11px;white-space:nowrap}
 .scroll{overflow-x:auto}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tab{font:inherit;font-size:12px;color:var(--mute);background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:8px;padding:5px 12px;cursor:pointer}
+.tab.on{color:var(--gold);border-color:rgba(201,162,39,.6);background:rgba(201,162,39,.08);box-shadow:0 0 14px -6px var(--gold)}
+.tab i{font-style:normal;background:var(--gold);color:#14161a;border-radius:9px;padding:0 6px;margin-left:6px;font-size:11px}
+#ohlc{font-size:11px;color:var(--mute);min-height:18px;margin-bottom:6px;font-variant-numeric:tabular-nums}
+#pc{width:100%;height:360px;display:block;cursor:crosshair}
+#pl{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.ps{font-size:11px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.03)}
 table{width:100%;border-collapse:collapse;min-width:560px}
 th{color:var(--mute);font-weight:400;font-size:11px;letter-spacing:.1em;text-transform:uppercase;text-align:left;padding:6px 10px 8px 0;border-bottom:1px solid var(--line)}
 td{padding:9px 10px 9px 0;border-bottom:1px solid rgba(255,255,255,.04);white-space:nowrap}
@@ -107,6 +115,14 @@ footer{text-align:center;color:var(--mute);font-size:11px;padding:6px 0 14px}
   <div class="card stat"><div class="lbl">Posisi terbuka</div><b id="npos">–</b></div>
   <div class="card stat"><div class="lbl" id="symlbl">Bid</div><b id="bid">–</b></div>
   <div class="card stat"><div class="lbl">Ask</div><b id="ask">–</b></div>
+</div>
+
+<div class="card">
+  <h2>Chart harga · posisi</h2>
+  <div class="tabs" id="tabs"></div>
+  <div id="ohlc"></div>
+  <svg id="pc"></svg>
+  <div id="pl"></div>
 </div>
 
 <div class="card">
@@ -213,6 +229,58 @@ function drawChart() {
 
 const tag = t => `<span class="tag ${t === "BUY" ? "b" : "s"}">${esc(t)}</span>`;
 
+let sel = null, charts = {}, openPos = [];
+function drawPrice() {
+  const svg = $("pc"), syms = Object.keys(charts);
+  if (!syms.length) {
+    $("tabs").innerHTML = ""; $("ohlc").textContent = ""; $("pl").innerHTML = "";
+    svg.setAttribute("viewBox", "0 0 800 120");
+    svg.innerHTML = `<text x="400" y="60" fill="#8c8c86" text-anchor="middle" font-size="12">Belum ada data chart. Pakai cloud_sync.py versi terbaru lalu jalankan ulang.</text>`;
+    return;
+  }
+  if (!sel || !charts[sel]) sel = (openPos.find(p => charts[p.symbol]) || {}).symbol || syms[0];
+  $("tabs").innerHTML = syms.map(s => { const n = openPos.filter(p => p.symbol === s).length;
+    return `<button class="tab${s === sel ? " on" : ""}" data-s="${esc(s)}">${esc(s)}${n ? `<i>${n}</i>` : ""}</button>`; }).join("");
+  const cd = charts[sel].candles, N = cd.length, ps = openPos.filter(p => p.symbol === sel);
+  const W = svg.clientWidth || 800, H = 360, L = 8, R = 86, T = 10, B = 22, pw = W - L - R, ph = H - T - B;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  let lo = Math.min(...cd.map(c => c[3])), hi = Math.max(...cd.map(c => c[2]));
+  ps.forEach(p => [p.open_price, p.sl, p.tp].forEach(v => { if (v > 0) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }));
+  const m = (hi - lo) * .06 || 1; lo -= m; hi += m;
+  const dec = hi >= 100 ? 2 : 4, y = v => T + (hi - v) / (hi - lo) * ph, st = pw / N, bw = Math.max(1.5, st * .62), x = i => L + st * (i + .5);
+  const tags = [], tg1 = (v, bg, txt) => { tags.push({y: y(v), bg, txt}); return ""; };
+  const ln1 = (v, col, da) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${col}" stroke-width="1.2"${da ? ` stroke-dasharray="${da}"` : ""}/>`;
+  const lb1 = (v, col, txt) => `<text x="${L + 6}" y="${y(v) - 5}" font-size="10" fill="${col}">${txt}</text>`;
+  let g = "", c = "", z = "", ln = "", tg = "";
+  for (let k = 0; k <= 5; k++) { const v = hi - (hi - lo) * k / 5;
+    g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#fff" stroke-opacity=".05"/><text x="${W - R + 6}" y="${y(v) + 3.5}" font-size="10" fill="#8c8c86">${fmt(v, dec)}</text>`; }
+  for (let k = 0; k < 5; k++) { const i = Math.round((N - 1) * k / 4);
+    g += `<text x="${x(i)}" y="${H - 6}" font-size="10" fill="#8c8c86" text-anchor="${k === 0 ? "start" : k === 4 ? "end" : "middle"}">${new Date(cd[i][0] * 1000).toISOString().slice(11, 16)}</text>`; }
+  cd.forEach((k, i) => { const col = k[4] >= k[1] ? "#6fbf8b" : "#e0716a", yo = y(k[1]), yc = y(k[4]);
+    c += `<line x1="${x(i)}" x2="${x(i)}" y1="${y(k[2])}" y2="${y(k[3])}" stroke="${col}"/><rect x="${x(i) - bw / 2}" y="${Math.min(yo, yc)}" width="${bw}" height="${Math.max(1, Math.abs(yo - yc))}" fill="${col}"/>`; });
+  ps.forEach(p => { const e = p.open_price;
+    if (p.tp > 0) { z += `<rect x="${L}" y="${Math.min(y(e), y(p.tp))}" width="${pw}" height="${Math.abs(y(e) - y(p.tp))}" fill="#6fbf8b" opacity=".08"/>`; ln += ln1(p.tp, "#6fbf8b") + lb1(p.tp, "#6fbf8b", "TP"); tg += tg1(p.tp, "#6fbf8b", fmt(p.tp, dec)); }
+    if (p.sl > 0) { z += `<rect x="${L}" y="${Math.min(y(e), y(p.sl))}" width="${pw}" height="${Math.abs(y(e) - y(p.sl))}" fill="#e0716a" opacity=".08"/>`; ln += ln1(p.sl, "#e0716a") + lb1(p.sl, "#e0716a", "SL"); tg += tg1(p.sl, "#e0716a", fmt(p.sl, dec)); }
+    ln += ln1(e, "#c9a227", "6 4") + lb1(e, "#c9a227", `${p.type} ${p.volume}`); tg += tg1(e, "#c9a227", fmt(e, dec)); });
+  const lc = cd[N - 1][4];
+  tg1(lc, "#f5f3ee", fmt(lc, dec));
+  tags.sort((a, b) => a.y - b.y); let pv = -99;
+  tags.forEach(t => { t.ty = Math.max(t.y, pv + 17); pv = t.ty; });   // cegah label saling menimpa
+  const tgHtml = tags.map(t => `<rect x="${W - R + 2}" y="${t.ty - 8}" width="${R - 4}" height="16" rx="4" fill="${t.bg}"/><text x="${W - R + 2 + (R - 4) / 2}" y="${t.ty + 3.5}" text-anchor="middle" font-size="10.5" font-weight="600" fill="#14161a">${t.txt}</text>`).join("");
+  svg.innerHTML = g + z + c + ln1(lc, "#f5f3ee", "2 3").replace('stroke-width="1.2"', 'stroke-width="1" stroke-opacity=".5"') + ln + tgHtml +
+    `<line id="pv" y1="${T}" y2="${T + ph}" stroke="#c9a227" stroke-opacity=".4" style="display:none"/>`;
+  const show = i => { const k = cd[i];
+    $("ohlc").innerHTML = `${esc(sel)} · ${esc(charts[sel].tf)} · ${new Date(k[0] * 1000).toISOString().slice(5, 16).replace("T", " ")} (waktu server) &nbsp; O ${fmt(k[1], dec)} H ${fmt(k[2], dec)} L ${fmt(k[3], dec)} C <b class="${k[4] >= k[1] ? "up" : "down"}">${fmt(k[4], dec)}</b>`; };
+  show(N - 1);
+  const mv = e => { const r = svg.getBoundingClientRect(), px = ((e.touches ? e.touches[0].clientX : e.clientX) - r.left) / r.width * W,
+      i = Math.max(0, Math.min(N - 1, Math.floor((px - L) / st))), v = $("pv");
+    show(i); v.setAttribute("x1", x(i)); v.setAttribute("x2", x(i)); v.style.display = ""; };
+  svg.onmousemove = svg.ontouchmove = mv;
+  svg.onmouseleave = () => { show(N - 1); const v = $("pv"); if (v) v.style.display = "none"; };
+  $("pl").innerHTML = ps.length ? ps.map(p => `<span class="ps">${tag(p.type)} ${p.volume} lot @ ${p.open_price} · SL ${p.sl || "-"} · TP ${p.tp || "-"} · <b class="${cls(p.profit)}">${sgn(p.profit)}</b></span>`).join("")
+    : `<span class="sub">Tidak ada posisi terbuka di ${esc(sel)}</span>`;
+}
+
 function render(d) {
   const a = d.account || {}, s = d.stats || {}, sym = d.symbol || {}, cur = a.currency || "";
   $("acct").textContent = `${a.login || "-"} @ ${a.server || "-"}`;
@@ -235,6 +303,7 @@ function render(d) {
 
   curve = d.equity_curve || [];
   spark(); drawChart();
+  charts = d.charts || {}; openPos = d.positions || []; drawPrice();
 
   const pos = d.positions || [];
   $("pos").innerHTML = pos.length ? pos.map((p, i) => `<tr style="--i:${i}"><td>${esc(p.ticket)}</td><td>${esc(p.symbol || "-")}</td><td>${tag(p.type)}</td><td>${p.volume}</td><td>${p.open_price}</td><td>${p.sl}</td><td>${p.tp}</td><td>${esc(p.time)}</td><td class="r ${cls(p.profit)}">${sgn(p.profit)}</td></tr>`).join("")
@@ -265,7 +334,8 @@ async function load() {
     $("dot").className = "dot off"; $("stat").textContent = "Gagal memuat";
   }
 }
-window.addEventListener("resize", drawChart);
+window.addEventListener("resize", () => { drawChart(); drawPrice(); });
+$("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { sel = b.dataset.s; drawPrice(); } });
 load(); setInterval(load, POLL_MS);
 </script>
 </body>
