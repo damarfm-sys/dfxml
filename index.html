@@ -83,12 +83,12 @@ td.r,th.r{text-align:right;padding-right:0}
 
 <section>
   <h2>Posisi terbuka</h2>
-  <div class="scroll"><table><thead><tr><th>Tiket</th><th>Tipe</th><th>Lot</th><th>Open</th><th>SL</th><th>TP</th><th>Waktu</th><th class="r">Profit</th></tr></thead><tbody id="pos"></tbody></table></div>
+  <div class="scroll"><table><thead><tr><th>Tiket</th><th>Simbol</th><th>Tipe</th><th>Lot</th><th>Open</th><th>SL</th><th>TP</th><th>Waktu</th><th class="r">Profit</th></tr></thead><tbody id="pos"></tbody></table></div>
 </section>
 
 <section style="border-bottom:0">
   <h2>Trade tertutup (50 terakhir)</h2>
-  <div class="scroll"><table><thead><tr><th>Tiket</th><th>Tipe</th><th>Waktu tutup</th><th class="r">P/L</th></tr></thead><tbody id="hist"></tbody></table></div>
+  <div class="scroll"><table><thead><tr><th>Tiket</th><th>Simbol</th><th>Tipe</th><th>Waktu tutup</th><th class="r">P/L</th></tr></thead><tbody id="hist"></tbody></table></div>
 </section>
 
 <script>
@@ -151,7 +151,7 @@ function render(d, ok) {
   $("balance").textContent = fmt(a.balance || 0);
   $("bid").textContent = fmt(sym.bid || 0, 3);
   $("ask").textContent = fmt(sym.ask || 0, 3);
-  $("symlbl").textContent = "Bid";
+  $("symlbl").textContent = (sym.name ? sym.name + " " : "") + "Bid";
   $("npos").textContent = (d.positions || []).length;
 
   $("net").innerHTML = `<span class="${cls(s.net_pnl)}">${sgn(s.net_pnl || 0)}</span>`;
@@ -167,12 +167,12 @@ function render(d, ok) {
   drawChart();
 
   const pos = d.positions || [];
-  $("pos").innerHTML = pos.length ? pos.map(p => `<tr><td>${esc(p.ticket)}</td><td class="${p.type === "BUY" ? "up" : "down"}">${esc(p.type)}</td><td>${p.volume}</td><td>${p.open_price}</td><td>${p.sl}</td><td>${p.tp}</td><td>${esc(p.time)}</td><td class="r ${cls(p.profit)}">${sgn(p.profit)}</td></tr>`).join("")
-    : `<tr><td colspan="8" class="empty">Tidak ada posisi terbuka</td></tr>`;
+  $("pos").innerHTML = pos.length ? pos.map(p => `<tr><td>${esc(p.ticket)}</td><td>${esc(p.symbol || "-")}</td><td class="${p.type === "BUY" ? "up" : "down"}">${esc(p.type)}</td><td>${p.volume}</td><td>${p.open_price}</td><td>${p.sl}</td><td>${p.tp}</td><td>${esc(p.time)}</td><td class="r ${cls(p.profit)}">${sgn(p.profit)}</td></tr>`).join("")
+    : `<tr><td colspan="9" class="empty">Tidak ada posisi terbuka</td></tr>`;
 
   const h = d.history || [];
-  $("hist").innerHTML = h.length ? h.map(x => `<tr><td>${esc(x.ticket)}</td><td class="${x.type === "BUY" ? "up" : "down"}">${esc(x.type)}</td><td>${esc(x.time)}</td><td class="r ${cls(x.pnl)}">${sgn(x.pnl)}</td></tr>`).join("")
-    : `<tr><td colspan="4" class="empty">Belum ada trade tertutup</td></tr>`;
+  $("hist").innerHTML = h.length ? h.map(x => `<tr><td>${esc(x.ticket)}</td><td>${esc(x.symbol || "-")}</td><td class="${x.type === "BUY" ? "up" : "down"}">${esc(x.type)}</td><td>${esc(x.time)}</td><td class="r ${cls(x.pnl)}">${sgn(x.pnl)}</td></tr>`).join("")
+    : `<tr><td colspan="5" class="empty">Belum ada trade tertutup</td></tr>`;
 
   const ts = parseWIB(d.updated);
   const age = ts ? (Date.now() - ts) / 1000 : null;
