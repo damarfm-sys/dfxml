@@ -50,6 +50,10 @@ h1{font-size:16px;font-weight:600;letter-spacing:.04em}h1 b{color:var(--gold);fo
 .wl div{display:flex;align-items:baseline;gap:8px;margin:2px 0}.wl b{font-size:22px;font-weight:500}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px}
 .stat{padding:16px 18px}.stat b{display:block;font-size:21px;font-weight:500;font-variant-numeric:tabular-nums}
+.prog{height:4px;border-radius:4px;background:rgba(255,255,255,.07);margin-top:10px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--gold);border-radius:4px;transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.prog.hit i{background:var(--up)}
+.stat .tsub{display:block;margin-top:6px;font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums}
 h2{font-size:12px;font-weight:600;color:var(--gold);letter-spacing:.12em;text-transform:uppercase;margin-bottom:14px;display:flex;align-items:center;gap:10px}
 h2::before{content:"";width:14px;height:2px;background:var(--gold);box-shadow:0 0 8px var(--gold)}
 .cw{position:relative}
@@ -113,8 +117,7 @@ footer{text-align:center;color:var(--mute);font-size:11px;padding:6px 0 14px}
   <div class="card stat"><div class="lbl">Profit factor</div><b id="pf">–</b></div>
   <div class="card stat"><div class="lbl">Total trade</div><b id="tot">–</b></div>
   <div class="card stat"><div class="lbl">Posisi terbuka</div><b id="npos">–</b></div>
-  <div class="card stat"><div class="lbl" id="symlbl">Bid</div><b id="bid">–</b></div>
-  <div class="card stat"><div class="lbl">Ask</div><b id="ask">–</b></div>
+  <div class="card stat"><div class="lbl">Target harian</div><b id="tgt">–</b><span class="tsub" id="tgtsub">Menunggu data dari bot…</span><div class="prog" id="tgtbar"><i></i></div></div>
 </div>
 
 <div class="card">
@@ -163,7 +166,7 @@ function parseWIB(s) {
   return m ? Date.UTC(+m[3], MON[m[2]], +m[1], +m[4] - 7, +m[5], +m[6]) : null;
 }
 
-let curve = [], firstDraw = true, prevEq = 0, prevBid = null, prevAsk = null;
+let curve = [], firstDraw = true, prevEq = 0;
 
 setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString("id-ID", {timeZone: "Asia/Jakarta", hour12: false}) + " WIB"; }, 1000);
 
@@ -281,17 +284,36 @@ function drawPrice() {
     : `<span class="sub">Tidak ada posisi terbuka di ${esc(sel)}</span>`;
 }
 
+// Status target profit harian. Data dari bot: d.daily_target = {baseline, target_pct, target_hit, hit_gain_pct}
+function renderTarget(t, a) {
+  const el = $("tgt"), sub = $("tgtsub"), bar = $("tgtbar");
+  if (!t || !(t.baseline > 0)) {
+    el.className = ""; el.textContent = "–";
+    sub.textContent = t ? "Menunggu baseline hari ini…" : "Menunggu data dari bot…";
+    bar.className = "prog"; bar.firstElementChild.style.width = "0%";
+    return;
+  }
+  const tp = t.target_pct > 0 ? t.target_pct : 20;
+  const live = ((a.equity || 0) - t.baseline) / t.baseline * 100;
+  const hit = !!t.target_hit, gain = hit && t.hit_gain_pct != null ? t.hit_gain_pct : live;
+  el.className = hit ? "up" : "";
+  el.textContent = hit ? "Tercapai ✓" : "Belum tercapai";
+  sub.textContent = hit
+    ? `Stop trading sampai ganti hari · ${gain > 0 ? "+" : ""}${fmt(gain)}% dari ${fmt(tp, 0)}%`
+    : `${gain > 0 ? "+" : ""}${fmt(gain)}% dari ${fmt(tp, 0)}% · baseline ${fmt(t.baseline)}`;
+  bar.className = "prog" + (hit ? " hit" : "");
+  bar.firstElementChild.style.width = (hit ? 100 : Math.max(0, Math.min(100, gain / tp * 100))) + "%";
+}
+
 function render(d) {
-  const a = d.account || {}, s = d.stats || {}, sym = d.symbol || {}, cur = a.currency || "";
+  const a = d.account || {}, s = d.stats || {}, cur = a.currency || "";
   $("acct").textContent = `${a.login || "-"} @ ${a.server || "-"}`;
   countUp($("equity"), a.equity || 0, cur);
   const fl = (a.equity || 0) - (a.balance || 0);
   const ch = $("float"); ch.className = "chip " + (fl > 0 ? "up" : fl < 0 ? "down" : "flat");
   ch.innerHTML = `${fl > 0 ? "▲" : fl < 0 ? "▼" : "●"} ${sgn(fl)} ${esc(cur)} floating`;
   $("balance").textContent = fmt(a.balance || 0);
-  $("symlbl").textContent = (sym.name ? sym.name + " " : "") + "Bid";
-  $("bid").textContent = fmt(sym.bid || 0, 3); $("ask").textContent = fmt(sym.ask || 0, 3);
-  flash($("bid"), sym.bid, prevBid); flash($("ask"), sym.ask, prevAsk); prevBid = sym.bid; prevAsk = sym.ask;
+  renderTarget(d.daily_target, a);
   $("npos").textContent = (d.positions || []).length;
 
   $("net").innerHTML = `<span class="${cls(s.net_pnl)}">${sgn(s.net_pnl || 0)}</span>`;
