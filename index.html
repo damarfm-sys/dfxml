@@ -84,17 +84,40 @@ td.r,th.r{text-align:right;padding-right:6px}
 @keyframes fu{0%{color:var(--up);text-shadow:0 0 14px var(--up)}}
 @keyframes fd{0%{color:var(--down);text-shadow:0 0 14px var(--down)}}
 .empty{color:var(--mute);padding:14px 0}
+body.locked .wrap{display:none}
+#login{display:none;min-height:calc(100vh - 44px);align-items:center;justify-content:center}
+body.locked #login{display:flex}
+.lg{width:100%;max-width:360px;display:grid;gap:14px;text-align:center;padding:28px 24px}
+.lg .logo{margin:0 auto}
+.lg form{display:grid;gap:12px;text-align:left}
+.lg input{font:inherit;color:var(--text);background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:100%}
+.lg input:focus{outline:none;border-color:rgba(201,162,39,.6);box-shadow:0 0 14px -6px var(--gold)}
+.lg button{font:inherit;font-weight:600;letter-spacing:.1em;color:#14161a;background:var(--gold);border:0;border-radius:8px;padding:10px;cursor:pointer}
+.lg button:disabled{opacity:.6;cursor:wait}
+#lgerr{min-height:18px;font-size:12px;color:var(--down)}
+.out{font:inherit;font-size:12px;color:var(--mute);background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:999px;padding:5px 12px;cursor:pointer}
+.out:hover{color:var(--text);border-color:rgba(201,162,39,.6)}
 footer{text-align:center;color:var(--mute);font-size:11px;padding:6px 0 14px}
 @media(max-width:760px){.hero{grid-template-columns:1fr}.right{margin-left:0;width:100%}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
-<body>
+<body class="locked">
+<div id="login"><div class="card lg">
+  <svg class="logo" width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#1c1e22" stroke="#2c3036"/><path d="M9 7h8a9 9 0 0 1 0 18H9z" fill="none" stroke="#c9a227" stroke-width="3"/></svg>
+  <div><h1>DFX<b>Ai</b> Monitor</h1><div class="sub">Masuk untuk melihat dashboard</div></div>
+  <form id="lgform">
+    <div><div class="lbl">Email</div><input id="lgemail" type="email" autocomplete="username" required></div>
+    <div><div class="lbl">Password</div><input id="lgpass" type="password" autocomplete="current-password" required></div>
+    <div id="lgerr" role="alert"></div>
+    <button id="lgbtn" type="submit">MASUK</button>
+  </form>
+</div></div>
 <div class="wrap">
 <header>
   <svg class="logo" width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#1c1e22" stroke="#2c3036"/><path d="M9 7h8a9 9 0 0 1 0 18H9z" fill="none" stroke="#c9a227" stroke-width="3"/></svg>
   <div><h1>DFX<b>Ai</b> Monitor</h1><div class="sub" id="acct">Memuat akun…</div></div>
-  <div class="right"><span id="clock"></span><span class="pill"><span class="dot" id="dot"></span><span id="stat">Menghubungkan…</span></span></div>
+  <div class="right"><span id="clock"></span><span class="pill"><span class="dot" id="dot"></span><span id="stat">Menghubungkan…</span></span><button class="out" id="logout" type="button">Keluar</button></div>
 </header>
 <div class="err" id="err"></div>
 
@@ -341,14 +364,59 @@ function render(d) {
     : live ? `Bot aktif · ${Math.round(age)} dtk lalu` : `Bot offline · terakhir ${d.updated}`;
 }
 
+// ====== LOGIN (Supabase Auth: email + password) ======
+const SESSION_KEY = "dfxai_session";
+function getSession() { try { return JSON.parse(localStorage.getItem(SESSION_KEY)) || null; } catch (e) { return null; } }
+function setSession(r) {
+  try {
+    localStorage.setItem(SESSION_KEY, JSON.stringify({access_token: r.access_token, refresh_token: r.refresh_token,
+      expires_at: r.expires_at || Math.floor(Date.now() / 1000) + (r.expires_in || 3600)}));
+  } catch (e) {}
+}
+function clearSession() { try { localStorage.removeItem(SESSION_KEY); } catch (e) {} }
+function lock(msg) { document.body.classList.add("locked"); $("lgerr").textContent = msg || ""; }
+function unlock() { document.body.classList.remove("locked"); }
+async function authReq(grant, body) {
+  const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=${grant}`, {
+    method: "POST", headers: {apikey: SUPABASE_KEY, "Content-Type": "application/json"}, body: JSON.stringify(body)
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const e = new Error(j.error_description || j.msg || j.message || `Login gagal (${r.status})`);
+    e.status = r.status; throw e;
+  }
+  return j;
+}
+async function getToken() {
+  const s = getSession(); if (!s) return null;
+  if (s.expires_at - 60 > Date.now() / 1000) return s.access_token;
+  try { const j = await authReq("refresh_token", {refresh_token: s.refresh_token}); setSession(j); return j.access_token; }
+  catch (e) { if (e.status >= 400 && e.status < 500) { clearSession(); return null; } throw e; }
+}
+$("lgform").addEventListener("submit", async e => {
+  e.preventDefault();
+  const btn = $("lgbtn"); btn.disabled = true; $("lgerr").textContent = "";
+  try {
+    const j = await authReq("password", {email: $("lgemail").value.trim(), password: $("lgpass").value});
+    setSession(j); $("lgpass").value = ""; unlock(); load();
+  } catch (err) {
+    $("lgerr").textContent = /invalid login/i.test(err.message) ? "Email atau password salah." : err.message;
+  } finally { btn.disabled = false; }
+});
+$("logout").addEventListener("click", () => { clearSession(); lock(); });
+
 async function load() {
   try {
+    const token = await getToken();
+    if (!token) { lock(); return; }
+    unlock();
     const r = await fetch(`${SUPABASE_URL}/rest/v1/bot_state?id=eq.1&select=data`, {
-      headers: {apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`}, cache: "no-store"
+      headers: {apikey: SUPABASE_KEY, Authorization: `Bearer ${token}`}, cache: "no-store"
     });
+    if (r.status === 401) { clearSession(); lock("Sesi berakhir, silakan masuk lagi."); return; }
     if (!r.ok) throw new Error(`Supabase ${r.status}: cek policy RLS (select) untuk tabel bot_state`);
     const rows = await r.json();
-    if (!rows.length || !rows[0].data || !rows[0].data.account) throw new Error("Data belum ada. Jalankan cloud_sync.py dulu.");
+    if (!rows.length || !rows[0].data || !rows[0].data.account) throw new Error("Data belum ada. Jalankan cloud_sync.py dulu, atau akun ini belum punya akses (cek policy RLS).");
     $("err").style.display = "none";
     render(rows[0].data);
   } catch (e) {
